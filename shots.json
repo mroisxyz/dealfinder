@@ -1,0 +1,6 @@
+[
+  { "file": "1-deals.png", "query": "?shot=deals&seed=1", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "2-detail.png", "query": "?shot=detail&seed=1", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "3-filters.png", "query": "?shot=filters&seed=1", "viewport": { "width": 1280, "height": 800 } },
+  { "file": "4-phone.png", "query": "?shot=phone&seed=1", "viewport": { "width": 390, "height": 844 } }
+]
