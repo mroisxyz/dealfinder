@@ -1,6 +1,9 @@
-// MARKS: tiny helpers escape all dynamic strings before they enter innerHTML.
+// MARKS: small helper functions escape every dynamic value before it reaches innerHTML.
 import { CHECK_TIME, CATEGORIES, STORES } from './data.js';
-import { VERDICT_HELP, crossStoreLinks, relatedDeals, money } from './deal.js';
+import {
+  VERDICT_HELP, crossStoreLinks, relatedDeals, money, totalSavings,
+  savingsByCategory, featuredDeal, ratingFor, priceTrace, prosAndCons
+} from './deal.js';
 import { SORTS, DISCOUNTS, activeFilterCount } from './filters.js';
 
 export function esc(value) {
@@ -23,6 +26,12 @@ function options(items, selected, allLabel) {
   }).join('');
 }
 
+function meter(grade) {
+  const score = ratingFor(grade);
+  return `<span class="meter" role="img" aria-label="${score} out of 3">${[1, 2, 3]
+    .map((n) => `<i class="${n <= score ? 'on' : ''}"></i>`).join('')}</span>`;
+}
+
 function masthead() {
   return `
     <header class="masthead">
@@ -34,62 +43,136 @@ function masthead() {
     </header>`;
 }
 
+// SUMMARY: every figure in the hero is computed from the unchanged deal pool.
+function barRows(pool) {
+  const rows = savingsByCategory(pool);
+  const max = rows.reduce((m, r) => Math.max(m, r.saved), 0) || 1;
+  return rows.map((r) => `
+    <div class="bar-row">
+      <span class="bar-label" title="${esc(r.category)}">${esc(r.category)}</span>
+      <span class="bar-track"><i class="bar-fill" style="width:${((r.saved / max) * 100).toFixed(1)}%"></i></span>
+      <span class="bar-val">${money(r.saved)}</span>
+    </div>`).join('');
+}
+
 function hero(pool) {
   const stores = new Set(pool.map((d) => d.store)).size;
   const strong = pool.filter((d) => d.grade === 'STRONG').length;
+  const featured = featuredDeal(pool);
+  const spotlight = featured ? `
+    <a class="spotlight" href="#/deal/${esc(featured.id)}">
+      <span class="spotlight-tag">Featured find · biggest verified saving</span>
+      <span class="spotlight-name">${esc(featured.product)}</span>
+      <span class="spotlight-line">
+        <strong>${money(featured.price)}</strong>
+        <span class="was">${money(featured.usual)}</span>
+        <span class="up">save ${money(featured.saved)} · ${featured.pct.toFixed(1)}%</span>
+      </span>
+      <span class="spotlight-more">Open the full check →</span>
+    </a>` : '';
   return `
     <section class="hero">
-      <div class="eyebrow">Black Friday / Cyber Monday &nbsp;·&nbsp; field notes</div>
-      <h1>Deals, <em>checked.</em><br>Not just collected.</h1>
-      <p>Every price below was recorded at the same moment from a named source. We show what it normally costs, what it costs now, and whether the discount is actually worth your money.</p>
-      <div class="statline">
-        <div class="stat"><b>${pool.length}</b><span>deals on the sheet</span></div>
-        <div class="stat"><b>${stores}</b><span>stores compared</span></div>
-        <div class="stat"><b>${strong}</b><span>strong verdicts</span></div>
-        <div class="stat"><b>27 Nov</b><span>single check date</span></div>
+      <div class="hero-copy">
+        <div class="eyebrow">Black Friday / Cyber Monday &nbsp;·&nbsp; field notes</div>
+        <h1>Deals, <em>checked.</em><br>Not just collected.</h1>
+        <p>Every price below was recorded at one moment from a named source. We show what it normally costs, what it costs now, and whether the discount is actually worth your money.</p>
+        <div class="statline">
+          <div class="stat"><b>${pool.length}</b><span>deals on the sheet</span></div>
+          <div class="stat"><b>${stores}</b><span>stores compared</span></div>
+          <div class="stat"><b>${strong}</b><span>strong verdicts</span></div>
+        </div>
+        <div class="provenance"><i aria-hidden="true"></i><span>One snapshot at ${esc(CHECK_TIME)} · no live prices, no guessed dates.</span></div>
       </div>
+      <aside class="ledger" aria-label="Savings summary">
+        <div class="ledger-head">
+          <div class="panel-label">The savings ledger</div>
+          <div class="count">${pool.length} entries · ${stores} stores</div>
+        </div>
+        <div class="ledger-total">${money(totalSavings(pool))}</div>
+        <div class="ledger-sub">total listed savings · ${strong} strong verdicts out of ${pool.length} checked deals</div>
+        <div class="panel-label" style="margin:16px 0 9px">Savings by category</div>
+        <div class="bars">${barRows(pool)}</div>
+        ${spotlight}
+      </aside>
     </section>`;
 }
 
-function controls(state, count) {
+// CHIPS: each chip drives the matching select, so app.js keeps ownership of state.
+function setControl(kind, value) {
+  if (kind === 'q') {
+    return "var i=document.getElementById('q');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))";
+  }
+  return `var s=document.getElementById('${kind}');s.value='${esc(value)}';s.dispatchEvent(new Event('change',{bubbles:true}))`;
+}
+
+function chip(kind, value, label, current, amber) {
+  const on = current === value;
+  return `<button type="button" class="chip${on ? ' is-on' : ''}${amber ? ' chip--amber' : ''}" aria-pressed="${on}" onclick="${setControl(kind, value)}">${esc(label)}</button>`;
+}
+
+function chipGroup(label, kind, values, current, allLabel, amber) {
+  return `<div class="chip-group"><span class="chip-label">${esc(label)}</span>${chip(kind, 'All', allLabel, current, amber)}${values
+    .map((v) => chip(kind, v, v, current, amber)).join('')}</div>`;
+}
+
+function pill(kind, value, label) {
+  return `<button type="button" class="pill" title="Remove ${esc(label)} filter" onclick="${setControl(kind, value)}">${esc(label)} ×</button>`;
+}
+
+function activeSummary(state) {
+  const pills = [];
+  if (state.q.trim()) pills.push(pill('q', '', 'Search: ' + state.q.trim().slice(0, 26)));
+  if (state.category !== 'All') pills.push(pill('category', 'All', 'Category: ' + state.category));
+  if (state.store !== 'All') pills.push(pill('store', 'All', 'Store: ' + state.store));
+  if (state.discount !== 'any') {
+    const found = DISCOUNTS.find((d) => d.value === state.discount);
+    pills.push(pill('discount', 'any', 'Discount: ' + (found ? found.label : state.discount)));
+  }
+  return pills.length ? pills.join('') : '<span class="pill-none">No filters — showing the full ledger</span>';
+}
+
+function controls(state, count, total) {
   const active = activeFilterCount(state);
+  const discountChips = `<div class="chip-group"><span class="chip-label">Discount</span>${DISCOUNTS
+    .map((d) => chip('discount', d.value, d.value === 'any' ? 'Any' : d.value + '%+', state.discount, true)).join('')}</div>`;
   return `
     <section class="controls" aria-label="Filters">
-      <div class="panel-label">Filter the ledger${active ? ' &nbsp;·&nbsp; ' + active + ' active' : ''}</div>
+      <div class="controls-top">
+        <div class="panel-label">Refine the ledger${active ? ' &nbsp;·&nbsp; ' + active + ' active' : ''}</div>
+        <div class="active-summary">${activeSummary(state)}</div>
+      </div>
       <div class="search-row">
         <span class="search-icon" aria-hidden="true">⌕</span>
         <input id="q" type="search" autocomplete="off" placeholder="Search product, store, source…" value="${esc(state.q)}" aria-label="Search deals">
       </div>
-      <div class="filter-grid">
-        <div class="field${state.category !== 'All' ? ' active' : ''}">
-          <label for="category">Category</label>
-          <select id="category">${options(CATEGORIES, state.category, 'All categories')}</select>
-        </div>
-        <div class="field${state.store !== 'All' ? ' active' : ''}">
-          <label for="store">Store</label>
-          <select id="store">${options(STORES, state.store, 'All stores')}</select>
-        </div>
-        <div class="field${state.discount !== 'any' ? ' active' : ''}">
-          <label for="discount">Discount</label>
-          <select id="discount">${options(DISCOUNTS, state.discount)}</select>
-        </div>
-        <div class="field">
-          <label for="sort">Sort by</label>
-          <select id="sort">${options(SORTS, state.sort)}</select>
-        </div>
+      ${chipGroup('Category', 'category', CATEGORIES, state.category, 'All categories', false)}
+      ${chipGroup('Store', 'store', STORES, state.store, 'All stores', false)}
+      ${discountChips}
+      <div class="sr-only">
+        <label for="category">Category</label><select id="category">${options(CATEGORIES, state.category, 'All categories')}</select>
+        <label for="store">Store</label><select id="store">${options(STORES, state.store, 'All stores')}</select>
+        <label for="discount">Discount</label><select id="discount">${options(DISCOUNTS, state.discount)}</select>
+      </div>
+      <div class="sort-row">
+        <label class="sort-label" for="sort">Sort by</label>
+        <select id="sort">${options(SORTS, state.sort)}</select>
+        <span class="pill-none">Best first by default</span>
       </div>
     </section>
     <div class="toolbar">
-      <h2>Showing ${count} ${count === 1 ? 'deal' : 'deals'}</h2>
-      <div><span class="count">best first by default</span>${active ? ' <button class="clear" id="clear" type="button">Clear filters</button>' : ''}</div>
+      <h2>Showing ${count} of ${total} deals</h2>
+      <div><span class="count">single check · ${esc(CHECK_TIME)}</span>${active ? ' <button class="clear" id="clear" type="button">Clear filters</button>' : ''}</div>
     </div>`;
 }
 
 export function dealCard(deal) {
   return `
-    <article class="card" style="--verdict-color:${deal.color}">
+    <article class="card${deal.grade === 'STRONG' ? ' card--featured' : ''}" style="--verdict-color:${deal.color}" data-grade="${esc(deal.grade)}">
       <div class="card-top">
-        <span class="store-tag">${esc(deal.store)}</span>
+        <div>
+          <span class="store-tag">${esc(deal.store)}</span>
+          <span class="card-kicker">${esc(deal.category)} / checked ledger</span>
+        </div>
         <div class="discount"><b>${deal.pct.toFixed(1)}%</b><span>OFF</span></div>
       </div>
       <h3>${esc(deal.product)}</h3>
@@ -100,6 +183,7 @@ export function dealCard(deal) {
       </div>
       <div class="verdict-row">
         <span class="verdict">${deal.grade}</span>
+        ${meter(deal.grade)}
         ${deal.usualEstimated ? '<span class="estimate">usual price estimated</span>' : ''}
       </div>
       <p class="card-note">${esc(deal.note)}</p>
@@ -107,8 +191,8 @@ export function dealCard(deal) {
         <div><b>Source:</b> ${esc(deal.source)}</div>
         <div><b>Checked:</b> ${esc(deal.checked)}</div>
       </div>
-      <a class="card-link" href="#/deal/${esc(deal.id)}">Full check &amp; conditions <span>→</span></a>
-      <a class="card-link" style="margin-top:8px;background:rgba(255,255,255,.03);border-color:var(--line);color:var(--muted)" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">View at ${esc(deal.store)} <span>↗</span></a>
+      <a class="card-link" href="#/deal/${esc(deal.id)}">Full check &amp; verdict <span>→</span></a>
+      <a class="card-link card-link--quiet" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">View at ${esc(deal.store)} <span>↗</span></a>
     </article>`;
 }
 
@@ -117,13 +201,14 @@ function legend() {
     <div class="legend">
       ${Object.keys(VERDICT_HELP).map((key) => `<div><b style="color:var(--${key.toLowerCase()})">${key}</b>${esc(VERDICT_HELP[key])}</div>`).join('')}
       <div><b style="color:var(--faint)">SOURCE</b>Every card names where the price was reported.</div>
+      <div><b style="color:var(--faint)">METER</b>Three bars show STRONG / GOOD / MILD at a glance.</div>
     </div>`;
 }
 
 function footer() {
   return `
     <footer class="footer">
-      The Price Ledger · single check at ${esc(CHECK_TIME)} · prices in USD · store links are search pages, not tracked affiliate links.<br>
+      The Price Ledger · one check at ${esc(CHECK_TIME)} · prices in USD · store links are search pages, not tracked affiliate links.<br>
       We do not earn commissions. Verify price, stock and conditions at the store before buying.
     </footer>`;
 }
@@ -136,18 +221,55 @@ export function listingHtml(deals, state, pool) {
     <div class="shell">
       ${masthead()}
       ${hero(pool)}
-      ${controls(state, deals.length)}
+      ${controls(state, deals.length, pool.length)}
       <div class="grid">${cards}</div>
       ${legend()}
       ${footer()}
     </div>`;
 }
 
-// VIEWS: the detail screen places verdict, checked facts and caveats next to each other.
+// TRACE: a deterministic SVG path derived only from the recorded usual and sale prices.
+function sparkline(deal) {
+  const values = priceTrace(deal);
+  const w = 520;
+  const h = 108;
+  const pad = 7;
+  const min = Math.min.apply(null, values);
+  const max = Math.max.apply(null, values);
+  const range = (max - min) || 1;
+  const points = values.map((v, i) => {
+    const x = pad + (i * (w - pad * 2)) / (values.length - 1);
+    const y = h - pad - ((v - min) / range) * (h - pad * 2);
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+  const area = pad + ',' + (h - pad) + ' ' + points + ' ' + (w - pad) + ',' + (h - pad);
+  const endpoint = points.split(' ')[values.length - 1].split(',');
+  const id = 'spark-' + esc(deal.id);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Derived price trace from usual price to checked price">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2ec4b6" stop-opacity=".34"/><stop offset="100%" stop-color="#2ec4b6" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#27394b" stroke-width="1"/>
+    <polygon points="${area}" fill="url(#${id})"/>
+    <polyline points="${points}" fill="none" stroke="#2ec4b6" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${endpoint[0]}" cy="${endpoint[1]}" r="4" fill="#ffd166"/>
+  </svg>`;
+}
+
+// VIEWS: the detail page sets the verdict, checked facts, derived trace and caveats side by side.
 export function detailHtml(deal, pool) {
   const related = relatedDeals(deal, pool);
   const cross = crossStoreLinks(deal);
+  const rated = prosAndCons(deal);
   const fact = (label, value) => `<div class="fact"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  const specs = [
+    ['Category', deal.category],
+    ['Store', deal.store],
+    ['Reported by', deal.source],
+    ['Checked at', deal.checked],
+    ['Sale / usual', money(deal.price) + ' / ' + money(deal.usual)],
+    ['You save', money(deal.saved) + ' (' + deal.pct.toFixed(1) + '%)'],
+    ['Code / condition', deal.code],
+    ['Verdict', deal.grade + ' · ' + ratingFor(deal.grade) + '/3']
+  ];
   return `
     <div class="shell">
       ${masthead()}
@@ -163,11 +285,17 @@ export function detailHtml(deal, pool) {
           </div>
           <div class="verdict-row" style="margin-top:22px">
             <span class="verdict">${deal.grade}</span>
+            ${meter(deal.grade)}
             ${deal.usualEstimated ? '<span class="estimate">usual price estimated</span>' : ''}
           </div>
           <div class="honest">
-            <div class="panel-label">Is it really a deal?</div>
+            <div class="panel-label">The honest read</div>
             <p>${esc(deal.note)}</p>
+          </div>
+          <div class="trace">
+            <div class="trace-head"><b>Derived price trace</b><span>Illustrative, not a recorded history</span></div>
+            ${sparkline(deal)}
+            <div class="trace-foot"><span>Usual <strong>${money(deal.usual)}</strong></span><span>Checked price <strong>${money(deal.price)}</strong></span></div>
           </div>
         </section>
         <aside class="detail-side">
@@ -180,12 +308,42 @@ export function detailHtml(deal, pool) {
           ${fact('Source', deal.source)}
           ${fact('Checked', deal.checked)}
           ${fact('Code / condition', deal.code)}
-          <div class="detail-actions">
-            <a class="primary" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">See it at ${esc(deal.store)} ↗</a>
-            <a class="secondary" href="#/">Compare all deals</a>
+          <div class="where">
+            <div class="side-title">Where to buy</div>
+            <div class="store-line">${esc(deal.store)} — ${money(deal.price)}</div>
+            <p>Price recorded at ${esc(deal.checked)} and reported by ${esc(deal.source)}. Confirm stock and final price before checkout.</p>
+            <div class="detail-actions">
+              <a class="primary" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">See it at ${esc(deal.store)} ↗</a>
+              <a class="secondary" href="#/">Compare all deals</a>
+            </div>
           </div>
         </aside>
       </div>
+
+      <section class="section">
+        <h2>Key specifications</h2>
+        <p>Only figures from this single check — nothing invented or fetched live.</p>
+        <div class="spec-grid">
+          ${specs.map(([k, v]) => `<div class="spec"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>What stands out</h2>
+        <p>Derived from the recorded price, verdict and caveats above.</p>
+        <div class="pros-cons">
+          <div class="pc pc--pro"><h3>In favour</h3><ul>${rated.pros.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+          <div class="pc pc--con"><h3>Watch out</h3><ul>${rated.cons.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>The verdict</h2>
+        <div class="verdict-band" style="--verdict-color:${deal.color}">
+          <span class="verdict">${deal.grade}</span>
+          <p>${esc(deal.note)}</p>
+        </div>
+      </section>
 
       <section class="section">
         <h2>Conditions &amp; fine print</h2>

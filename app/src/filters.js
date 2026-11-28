@@ -1,4 +1,4 @@
-// STATE: a single plain object drives the controls; filter text is not kept in the hash.
+// STATE: one plain object drives the controls; the search text stays out of the URL hash.
 export const SORTS = [
   { value: 'discount-desc', label: 'Biggest discount first' },
   { value: 'price-asc', label: 'Lowest price first' },
@@ -14,7 +14,7 @@ export const DISCOUNTS = [
   { value: '50', label: '50% off or more' }
 ];
 
-// MATCH: a deal must satisfy all active filters at the same time to remain visible.
+// MATCH: only deals passing every active filter together remain in the visible set.
 export function defaultState() {
   return { q: '', category: 'All', store: 'All', discount: 'any', sort: 'discount-desc' };
 }
@@ -69,4 +69,22 @@ export function activeFilterCount(state) {
   if (s.store !== 'All') n++;
   if (s.discount !== 'any') n++;
   return n;
+}
+
+// SUMMARY: pill data and result copy are derived from the same normalized state.
+export function filterPills(state) {
+  const s = normalizeState(state);
+  const pills = [];
+  if (s.q.trim()) pills.push({ kind: 'q', value: '', label: 'Search: ' + s.q.trim().slice(0, 26) });
+  if (s.category !== 'All') pills.push({ kind: 'category', value: 'All', label: 'Category: ' + s.category });
+  if (s.store !== 'All') pills.push({ kind: 'store', value: 'All', label: 'Store: ' + s.store });
+  if (s.discount !== 'any') {
+    const found = DISCOUNTS.find((d) => d.value === s.discount);
+    pills.push({ kind: 'discount', value: 'any', label: 'Discount: ' + (found ? found.label : s.discount) });
+  }
+  return pills;
+}
+
+export function resultCopy(count, total) {
+  return 'Showing ' + count + ' of ' + total + ' deals';
 }
