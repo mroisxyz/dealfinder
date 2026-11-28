@@ -1,8 +1,10 @@
 // PRESETS: four named frames, every one with a fixed route and a full filter state.
+// Shot queries are fixed by shots.json; only routes and filter patches live here.
 import { defaultState } from './filters.js';
 
 const ACCENTS = ['#ff6b35', '#ffd166', '#2ec4b6', '#ff5d8f', '#8b7cff'];
 
+// Detail's slug resolves against the DEALS ids recorded in data.js.
 const PRESETS = {
   deals: {
     route: { name: 'list' },
@@ -10,7 +12,8 @@ const PRESETS = {
     phone: false
   },
   detail: {
-    route: { name: 'detail', slug: 'apple-airpods-pro-3' },
+    // bf001 is the checked AirPods Pro 3 listing; ids come straight from the research sheet.
+    route: { name: 'detail', slug: 'bf001' },
     patch: {},
     phone: false
   },

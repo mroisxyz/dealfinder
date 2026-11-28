@@ -1,4 +1,5 @@
 // MATH: discounts and verdicts are computed from raw prices; nothing here is hard-coded.
+// Hand-off: enrich() copies the source signal through to both card and detail views.
 import { DEALS, CHECK_TIME } from './data.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -16,14 +17,17 @@ export function saving(deal) {
   return round1(deal.usual - deal.price);
 }
 
-// GRADES: STRONG needs 45%+ and a low price, GOOD spans 25–44%, and MILD sits below it.
+// A source's own "strong" label is evidence too; notablyLow alone undercounted real finds.
+// GRADES: STRONG needs 45%+ plus a notable signal — a recorded new low, a source-labelled
+// strong deal, or a notably low absolute price. GOOD spans 25–44%, MILD is the rest.
 export function verdict(deal) {
   const pct = discountPercent(deal);
-  if (pct >= 45 && deal.notablyLow) return 'STRONG';
+  if (pct >= 45 && (deal.notablyLow === true || deal.signal === 'strong' || deal.signal === 'new low')) return 'STRONG';
   if (pct >= 25) return 'GOOD';
   return 'MILD';
 }
 
+// HELP: short grade glossary; each card still shows the source's own signal and reason.
 export const VERDICT_HELP = {
   STRONG: '45%+ and a notably low absolute price',
   GOOD: '25–44% off — worth a look',
@@ -36,6 +40,7 @@ const VERDICT_COLOR = {
   MILD: 'var(--mild)'
 };
 
+// ENRICH: the source's honesty signal travels with the derived numbers to every view.
 export function enrich(deal) {
   const grade = verdict(deal);
   return {
@@ -44,7 +49,9 @@ export function enrich(deal) {
     saved: saving(deal),
     grade,
     color: VERDICT_COLOR[grade],
-    checked: CHECK_TIME
+    checked: CHECK_TIME,
+    signal: deal.signal,
+    signalReason: deal.signalReason
   };
 }
 
@@ -124,22 +131,11 @@ export function prosAndCons(deal) {
   return { pros, cons };
 }
 
-const SEARCH_URLS = {
-  Amazon: (q) => 'https://www.amazon.com/s?k=' + encodeURIComponent(q),
-  'Best Buy': (q) => 'https://www.bestbuy.com/site/searchpage.jsp?st=' + encodeURIComponent(q),
-  Walmart: (q) => 'https://www.walmart.com/search?q=' + encodeURIComponent(q),
-  PlayStation: (q) => 'https://www.playstation.com/en-us/search/?q=' + encodeURIComponent(q)
-};
-
-// CROSS-STORE: generated search links let a shopper verify elsewhere we never checked.
+// Honesty: a high discount can still carry an INFLATED signal; the two are independent.
+// CROSS-STORE: deliberately empty. Every link in the ledger is a direct product page from
+// the check, so no search URL is generated for a store we never verified.
 export function crossStoreLinks(deal) {
-  return Object.keys(SEARCH_URLS)
-    .filter((store) => store !== deal.store)
-    .map((store) => ({
-      store,
-      url: SEARCH_URLS[store](deal.product),
-      label: 'Search ' + store
-    }));
+  return [];
 }
 
 export function storedBy(pool) {

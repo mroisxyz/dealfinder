@@ -1,4 +1,5 @@
 // STATE: one plain object drives the controls; the search text stays out of the URL hash.
+// Invariants: sorting never mutates the pool and counts come from live filtering.
 export const SORTS = [
   { value: 'discount-desc', label: 'Biggest discount first' },
   { value: 'price-asc', label: 'Lowest price first' },
@@ -61,6 +62,7 @@ export function sortDeals(deals, sort) {
   }
 }
 
+// The active count feeds the pill summary and the visible "N active" label.
 export function activeFilterCount(state) {
   const s = normalizeState(state);
   let n = 0;

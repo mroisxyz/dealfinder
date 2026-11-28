@@ -1,7 +1,8 @@
 // MARKS: small helper functions escape every dynamic value before it reaches innerHTML.
+// Layout: the cover preset is compacted in style.css; no screen-specific copy lives here.
 import { CHECK_TIME, CATEGORIES, STORES } from './data.js';
 import {
-  VERDICT_HELP, crossStoreLinks, relatedDeals, money, totalSavings,
+  VERDICT_HELP, relatedDeals, money, totalSavings,
   savingsByCategory, featuredDeal, ratingFor, priceTrace, prosAndCons
 } from './deal.js';
 import { SORTS, DISCOUNTS, activeFilterCount } from './filters.js';
@@ -30,6 +31,21 @@ function meter(grade) {
   const score = ratingFor(grade);
   return `<span class="meter" role="img" aria-label="${score} out of 3">${[1, 2, 3]
     .map((n) => `<i class="${n <= score ? 'on' : ''}"></i>`).join('')}</span>`;
+}
+
+// SIGNAL: the source's own verdict on the price, shown beside our arithmetic grade.
+// The space after the hero break keeps the compact cover headline readable.
+const SIGNAL_LABELS = {
+  'new low': 'NEW LOW',
+  strong: 'STRONG',
+  routine: 'ROUTINE',
+  inflated: 'INFLATED'
+};
+
+function signalChip(deal) {
+  const key = SIGNAL_LABELS[deal.signal] ? deal.signal : 'routine';
+  const slug = key.replace(/\s+/g, '-');
+  return `<span class="signal-chip signal--${slug}" title="${esc(deal.signalReason)}"><b>${esc(SIGNAL_LABELS[key])}</b><span class="signal-reason">${esc(deal.signalReason)}</span></span>`;
 }
 
 function masthead() {
@@ -74,7 +90,7 @@ function hero(pool) {
     <section class="hero">
       <div class="hero-copy">
         <div class="eyebrow">Black Friday / Cyber Monday &nbsp;·&nbsp; field notes</div>
-        <h1>Deals, <em>checked.</em><br>Not just collected.</h1>
+        <h1>Deals, <em>checked.</em><br> Not just collected.</h1>
         <p>Every price below was recorded at one moment from a named source. We show what it normally costs, what it costs now, and whether the discount is actually worth your money.</p>
         <div class="statline">
           <div class="stat"><b>${pool.length}</b><span>deals on the sheet</span></div>
@@ -141,22 +157,23 @@ function controls(state, count, total) {
         <div class="panel-label">Refine the ledger${active ? ' &nbsp;·&nbsp; ' + active + ' active' : ''}</div>
         <div class="active-summary">${activeSummary(state)}</div>
       </div>
-      <div class="search-row">
-        <span class="search-icon" aria-hidden="true">⌕</span>
-        <input id="q" type="search" autocomplete="off" placeholder="Search product, store, source…" value="${esc(state.q)}" aria-label="Search deals">
+      <div class="controls-body">
+        <div class="search-row">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="q" type="search" autocomplete="off" placeholder="Search product, store, source…" value="${esc(state.q)}" aria-label="Search deals">
+        </div>
+        ${chipGroup('Category', 'category', CATEGORIES, state.category, 'All categories', false)}
+        ${chipGroup('Store', 'store', STORES, state.store, 'All stores', false)}
+        ${discountChips}
+        <div class="sort-row">
+          <label class="sort-label" for="sort">Sort by</label>
+          <select id="sort">${options(SORTS, state.sort)}</select>
+        </div>
       </div>
-      ${chipGroup('Category', 'category', CATEGORIES, state.category, 'All categories', false)}
-      ${chipGroup('Store', 'store', STORES, state.store, 'All stores', false)}
-      ${discountChips}
       <div class="sr-only">
         <label for="category">Category</label><select id="category">${options(CATEGORIES, state.category, 'All categories')}</select>
         <label for="store">Store</label><select id="store">${options(STORES, state.store, 'All stores')}</select>
         <label for="discount">Discount</label><select id="discount">${options(DISCOUNTS, state.discount)}</select>
-      </div>
-      <div class="sort-row">
-        <label class="sort-label" for="sort">Sort by</label>
-        <select id="sort">${options(SORTS, state.sort)}</select>
-        <span class="pill-none">Best first by default</span>
       </div>
     </section>
     <div class="toolbar">
@@ -165,6 +182,7 @@ function controls(state, count, total) {
     </div>`;
 }
 
+// Direct links only: the second card action opens deal.url, never a search page.
 export function dealCard(deal) {
   return `
     <article class="card${deal.grade === 'STRONG' ? ' card--featured' : ''}" style="--verdict-color:${deal.color}" data-grade="${esc(deal.grade)}">
@@ -186,13 +204,16 @@ export function dealCard(deal) {
         ${meter(deal.grade)}
         ${deal.usualEstimated ? '<span class="estimate">usual price estimated</span>' : ''}
       </div>
+      <div class="signal-row">${signalChip(deal)}</div>
       <p class="card-note">${esc(deal.note)}</p>
       <div class="card-meta">
         <div><b>Source:</b> ${esc(deal.source)}</div>
         <div><b>Checked:</b> ${esc(deal.checked)}</div>
       </div>
-      <a class="card-link" href="#/deal/${esc(deal.id)}">Full check &amp; verdict <span>→</span></a>
-      <a class="card-link card-link--quiet" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">View at ${esc(deal.store)} <span>↗</span></a>
+      <div class="card-actions">
+        <a class="card-link" href="#/deal/${esc(deal.id)}">Full check &amp; verdict <span>→</span></a>
+        <a class="card-link card-link--quiet" href="${esc(deal.url)}" target="_blank" rel="noopener noreferrer">View at ${esc(deal.store)} <span>↗</span></a>
+      </div>
     </article>`;
 }
 
@@ -200,6 +221,7 @@ function legend() {
   return `
     <div class="legend">
       ${Object.keys(VERDICT_HELP).map((key) => `<div><b style="color:var(--${key.toLowerCase()})">${key}</b>${esc(VERDICT_HELP[key])}</div>`).join('')}
+      <div><b style="color:var(--teal)">SIGNAL</b>How strong the evidence is, in the source's own words.</div>
       <div><b style="color:var(--faint)">SOURCE</b>Every card names where the price was reported.</div>
       <div><b style="color:var(--faint)">METER</b>Three bars show STRONG / GOOD / MILD at a glance.</div>
     </div>`;
@@ -208,8 +230,8 @@ function legend() {
 function footer() {
   return `
     <footer class="footer">
-      The Price Ledger · one check at ${esc(CHECK_TIME)} · prices in USD · store links are search pages, not tracked affiliate links.<br>
-      We do not earn commissions. Verify price, stock and conditions at the store before buying.
+      The Price Ledger · one check at ${esc(CHECK_TIME)} · prices in USD · every store link opens the product page from this check.<br>
+      No search links and no affiliate tracking. Verify price, stock and conditions at the store before buying.
     </footer>`;
 }
 
@@ -255,9 +277,9 @@ function sparkline(deal) {
 }
 
 // VIEWS: the detail page sets the verdict, checked facts, derived trace and caveats side by side.
+// Only checked deals are linked here; every product action is a direct page from the snapshot.
 export function detailHtml(deal, pool) {
   const related = relatedDeals(deal, pool);
-  const cross = crossStoreLinks(deal);
   const rated = prosAndCons(deal);
   const fact = (label, value) => `<div class="fact"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const specs = [
@@ -288,6 +310,7 @@ export function detailHtml(deal, pool) {
             ${meter(deal.grade)}
             ${deal.usualEstimated ? '<span class="estimate">usual price estimated</span>' : ''}
           </div>
+          <div class="signal-row signal-row--detail">${signalChip(deal)}</div>
           <div class="honest">
             <div class="panel-label">The honest read</div>
             <p>${esc(deal.note)}</p>
@@ -351,14 +374,6 @@ export function detailHtml(deal, pool) {
         <ul class="conditions">
           ${deal.conditions.map((c) => `<li><i>!</i><span>${esc(c)}</span></li>`).join('')}
         </ul>
-      </section>
-
-      <section class="section">
-        <h2>Same product, other stores</h2>
-        <p>These searches are generated for convenience. We did not check prices at these stores — treat them as a starting point, not a claim.</p>
-        <div class="cross-grid">
-          ${cross.map((c) => `<a class="cross" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(c.store)} ↗</b><small>${esc(c.label)} for “${esc(deal.product)}”. Price unverified.</small></a>`).join('')}
-        </div>
       </section>
 
       <section class="section">
