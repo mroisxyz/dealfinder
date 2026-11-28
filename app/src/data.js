@@ -1,5 +1,5 @@
-// SOURCE OF TRUTH: one hand-checked research snapshot, taken 2026-11-28T10:50:52Z.
-// Every figure below is USD. Percentages are never written by hand: deal.js derives them.
+// SOURCE OF TRUTH: a single hand-verified research snapshot, captured 2026-11-28T10:50:52Z.
+// All figures below are in USD. Percentages are not hand-written: deal.js derives them.
 // Product URLs are direct product pages, never store search pages.
 // Verbose ledger: one property per line so every checked fact is easy to audit.
 // Each block is a single recorded offer; no figures are calculated here.
