@@ -7,6 +7,24 @@ import {
 } from './deal.js';
 import { SORTS, DISCOUNTS, FLAGS, activeFilterCount } from './filters.js';
 
+// Deterministic string grouping: no locale, clock or random input is involved.
+function groupNumber(value) {
+  const raw = String(value);
+  const negative = raw.startsWith('-');
+  const unsigned = negative ? raw.slice(1) : raw;
+  const parts = unsigned.split('.');
+  const grouped = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (negative ? '-' : '') + grouped + (parts.length > 1 ? '.' + parts[1] : '');
+}
+
+// Money keeps its two-decimal formatting while gaining thousands separators.
+function groupedMoney(value) {
+  const text = money(value);
+  const negative = text.startsWith('-$');
+  const plain = text.replace(/^\-?\$/, '');
+  return (negative ? '-$' : '$') + groupNumber(plain);
+}
+
 export function esc(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -59,23 +77,22 @@ function barRows(pool) {
     <div class="bar-row">
       <span class="bar-label">${esc(r.category)}</span>
       <span class="bar-track"><i class="bar-fill" style="width:${((r.saved / max) * 100).toFixed(1)}%"></i></span>
-      <span class="bar-val">${money(r.saved)}</span>
+      <span class="bar-val">${groupedMoney(r.saved)}</span>
     </div>`).join('');
 }
 
 function heroStats(pool) {
-  const counts = flagCounts(pool);
   return `
     <div class="hero-numbers">
-      ${statBlock(money(totalSavings(pool)), 'total listed savings')}
-      ${statBlock(pool.length, 'verified deals')}
-      ${statBlock(storeCount(pool), 'stores compared')}
-      ${statBlock(newLowCount(pool), 'new lows')}
+      ${statBlock(groupedMoney(totalSavings(pool)), 'total listed savings')}
+      ${statBlock(groupNumber(pool.length), 'verified deals')}
+      ${statBlock(groupNumber(storeCount(pool)), 'stores compared')}
+      ${statBlock(groupNumber(newLowCount(pool)), 'new lows')}
     </div>
     <div class="hero-warnings">
-      <span class="warn">${inflatedCount(pool) || 0} inflated references</span>
-      <span class="warn">${fakeCount(pool) || 0} fake discounts</span>
-      <span class="quiet">${checkedCount(pool)} source checks</span>
+      <span class="warn">${groupNumber(inflatedCount(pool) || 0)} inflated references</span>
+      <span class="warn">${groupNumber(fakeCount(pool) || 0)} fake discounts</span>
+      <span class="quiet">${groupNumber(checkedCount(pool))} source checks</span>
       <a href="#/audit">Open the audit table →</a>
     </div>`;
 }
@@ -86,9 +103,9 @@ function spotlightHtml(featured) {
     <a class="spotlight" href="#/deal/${esc(featured.id)}">
       <span class="spotlight-tag">Featured find</span>
       <span class="spotlight-name">${esc(featured.product)}</span>
-      <span class="spotlight-line"><strong>${money(featured.price)}</strong>
-        <span class="was">${money(featured.usual)}</span>
-        <span class="up">save ${money(featured.saved)} · ${featured.pct.toFixed(1)}%</span></span>
+      <span class="spotlight-line"><strong>${groupedMoney(featured.price)}</strong>
+        <span class="was">${groupedMoney(featured.usual)}</span>
+        <span class="up">save ${groupedMoney(featured.saved)} · ${featured.pct.toFixed(1)}%</span></span>
     </a>`;
 }
 
@@ -98,13 +115,13 @@ function hero(pool) {
     <section class="hero">
       <div class="hero-copy">
         <div class="eyebrow">Black Friday / Cyber Monday · one snapshot</div>
-        <h1>${pool.length} deals.<br><em>One honest receipt.</em></h1>
+        <h1>${groupNumber(pool.length)} deals.<br><em>One honest receipt.</em></h1>
         <p>Every price below was recorded at a single moment from a named source. Flags come from the recorded prices and reference type, not from a hand-written verdict.</p>
         ${heroStats(pool)}
       </div>
       <aside class="ledger" aria-label="Savings summary">
         <div class="panel-label">The savings ledger</div>
-        <div class="ledger-total">${money(totalSavings(pool))}</div>
+        <div class="ledger-total">${groupedMoney(totalSavings(pool))}</div>
         <div class="ledger-sub">total listed savings · ${esc(CHECK_TIME)}</div>
         <div class="bars">${barRows(pool)}</div>
         ${spotlightHtml(featured)}
@@ -143,7 +160,7 @@ function controls(state, count, total) {
         <select id="flag" class="sr-only" aria-label="Flag">${options(FLAGS, state.flag)}</select>
       </div>
       <div class="filter-foot">
-        <span>Showing ${count} of ${total} deals${active ? ' · ' + active + ' active' : ''}</span>
+        <span>Showing ${groupNumber(count)} of ${groupNumber(total)} deals${active ? ' · ' + groupNumber(active) + ' active' : ''}</span>
         ${active ? '<button class="clear" id="clear" type="button">Clear filters</button>' : ''}
       </div>
     </section>`;
@@ -158,13 +175,13 @@ export function dealCard(deal) {
       </div>
       <h3>${esc(deal.product)}</h3>
       <div class="price-row">
-        <span class="now">${money(deal.price)}</span>
-        <span class="was">${money(deal.usual)}</span>
-        <span class="save">save ${money(deal.saved)}</span>
+        <span class="now">${groupedMoney(deal.price)}</span>
+        <span class="was">${groupedMoney(deal.usual)}</span>
+        <span class="save">save ${groupedMoney(deal.saved)}</span>
       </div>
       ${flagChips(deal, false)}
       <div class="evidence">
-        <div class="ev-line">${money(deal.price)} · ${esc(domain(deal.url))} · ${esc(deal.checked)}</div>
+        <div class="ev-line">${groupedMoney(deal.price)} · ${esc(domain(deal.url))} · ${esc(deal.checked)}</div>
         <div class="ev-quote">source: ${esc(deal.source)} — “${esc(deal.evidence)}”</div>
       </div>
       <p class="card-note">${esc(deal.note)}</p>
@@ -254,9 +271,9 @@ export function detailHtml(deal, pool) {
       <section class="detail-head" style="--flag-color:${deal.color}">
         <h1>${esc(deal.product)}</h1>
         <div class="detail-price">
-          <span class="now">${money(deal.price)}</span>
-          <span class="was">${money(deal.usual)}</span>
-          <span class="save">save ${money(deal.saved)} · ${deal.pct.toFixed(1)}% off</span>
+          <span class="now">${groupedMoney(deal.price)}</span>
+          <span class="was">${groupedMoney(deal.usual)}</span>
+          <span class="save">save ${groupedMoney(deal.saved)} · ${deal.pct.toFixed(1)}% off</span>
         </div>
         ${flagChips(deal, true)}
       </section>
@@ -277,13 +294,13 @@ export function detailHtml(deal, pool) {
         <h2>Derived price trace</h2>
         <p>Illustrative path between the two recorded prices, not a price history.</p>
         <div class="trace">${sparkline(deal)}
-          <div class="trace-foot"><span>Usual <strong>${money(deal.usual)}</strong></span><span>Checked price <strong>${money(deal.price)}</strong></span></div>
+          <div class="trace-foot"><span>Usual <strong>${groupedMoney(deal.usual)}</strong></span><span>Checked price <strong>${groupedMoney(deal.price)}</strong></span></div>
         </div>
       </section>
       <section class="section">
         <h2>Also in ${esc(deal.category)}</h2>
         <div class="mini-grid">${related.length
-          ? related.map((d) => `<a class="mini" href="#/deal/${esc(d.id)}"><b>${esc(d.product)}</b><small>${d.pct.toFixed(1)}% off · ${money(d.price)} at ${esc(d.store)}</small></a>`).join('')
+          ? related.map((d) => `<a class="mini" href="#/deal/${esc(d.id)}"><b>${esc(d.product)}</b><small>${d.pct.toFixed(1)}% off · ${groupedMoney(d.price)} at ${esc(d.store)}</small></a>`).join('')
           : '<div class="empty">No other checked deals in this category.</div>'}</div>
       </section>
       ${footer()}
@@ -300,8 +317,8 @@ export function auditHtml(pool) {
         <tr>
           <td class="product"><a href="#/deal/${esc(deal.id)}">${esc(deal.product)}</a></td>
           <td>${esc(deal.store)}</td>
-          <td class="num">${money(deal.price)}</td>
-          <td class="num">${money(deal.usual)}</td>
+          <td class="num">${groupedMoney(deal.price)}</td>
+          <td class="num">${groupedMoney(deal.usual)}</td>
           <td><span class="ref-tag">aggregator</span> ${deal.flags.map((f) => `<span class="audit-flag" style="--flag-color:${FLAG_COLOR[f]}">${esc(f)}</span>`).join('')}</td>
           <td class="num">${esc(CHECK_TIME.slice(5))}</td>
         </tr>`).join('');
@@ -311,7 +328,7 @@ export function auditHtml(pool) {
       <section class="audit-head">
         <div class="eyebrow">Method / reference-price audit</div>
         <h1>Show the working.</h1>
-        <p class="audit-summary">${storeRefs} of ${pool.length} deals have a store-confirmed reference price; ${aggregatorRefs} use an aggregator figure and are marked. ${fakeCount(pool)} estimated references are checked against the 60% rule.</p>
+        <p class="audit-summary">${groupNumber(storeRefs)} of ${groupNumber(pool.length)} deals have a store-confirmed reference price; ${groupNumber(aggregatorRefs)} use an aggregator figure and are marked. ${groupNumber(fakeCount(pool))} estimated references are checked against the 60% rule.</p>
         <a class="back" href="#/">← Back to the ledger</a>
       </section>
       <table class="audit-table">
