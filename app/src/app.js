@@ -1,7 +1,7 @@
-// ROUTER: the hash picks the screen; filter state stays in memory for the session.
+// The hash selects the screen; filter state stays deterministic in memory.
 import { allDeals, findDeal } from './deal.js';
 import { defaultState, normalizeState, applyFilters, sortDeals } from './filters.js';
-import { listingHtml, detailHtml, notFoundHtml } from './views.js';
+import { listingHtml, detailHtml, auditHtml, notFoundHtml } from './views.js';
 import { getShot } from './shots.js';
 
 const pool = allDeals();
@@ -19,23 +19,27 @@ if (preset) document.body.style.setProperty('--ember', preset.accent);
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   if (raw.startsWith('deal/')) return { name: 'detail', slug: raw.slice(5) };
+  if (raw === 'audit') return { name: 'audit' };
   return { name: 'list' };
 }
 
+// Every render ends at the top so a captured frame starts at the hero.
 function render(focus) {
   const route = firstRender && preset ? preset.route : parseHash();
   if (route.name === 'detail') {
     const deal = findDeal(route.slug);
     app.innerHTML = deal ? detailHtml(deal, pool) : notFoundHtml(route.slug);
+  } else if (route.name === 'audit') {
+    app.innerHTML = auditHtml(pool);
   } else {
     const shown = sortDeals(applyFilters(pool, state), state.sort);
     app.innerHTML = listingHtml(shown, state, pool);
     wire(focus);
   }
   firstRender = false;
+  window.scrollTo(0, 0);
 }
 
-// WIRING: controls update state and repaint, restoring the caret so typing stays smooth.
 function wire(focus) {
   const q = document.getElementById('q');
   if (q) {
@@ -46,7 +50,7 @@ function wire(focus) {
     });
   }
 
-  ['category', 'store', 'discount', 'sort'].forEach((id) => {
+  ['category', 'store', 'discount', 'flag', 'sort'].forEach((id) => {
     const select = document.getElementById(id);
     if (!select) return;
     select.addEventListener('change', (event) => {

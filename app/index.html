@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- ENTRY SHELL: a single static document boots the module app without a build step or network requests. -->
+<!-- Static shell: the module app owns routing, filters and rendering. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -11,11 +11,9 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <noscript>
-    <p class="noscript">The Price Ledger needs JavaScript to sort and filter the deal ledger.</p>
-  </noscript>
-  <main id="app"></main>
-  <!-- MODULE BOOT: routing, in-session state and screen rendering all live inside app.js. -->
+  <noscript><p class="noscript">The Price Ledger needs JavaScript to sort and filter the ledger.</p></noscript>
+  <!-- Single mount point for the module application. -->
+  <div id="app"></div>
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>

@@ -1,35 +1,22 @@
-// PRESETS: four named frames, every one with a fixed route and a full filter state.
-// Shot queries are fixed by shots.json; only routes and filter patches live here.
+import { DEALS } from './data.js';
+import { flagDeal } from './deal.js';
 import { defaultState } from './filters.js';
 
 const ACCENTS = ['#ff6b35', '#ffd166', '#2ec4b6', '#ff5d8f', '#8b7cff'];
 
-// Detail's slug resolves against the DEALS ids recorded in data.js.
+// Detail uses the longest quoted evidence among NEW LOW deals; id order breaks ties.
+const strongestEvidence = DEALS
+  .filter((deal) => flagDeal(deal).includes('NEW LOW'))
+  .sort((a, b) => b.evidence.length - a.evidence.length || a.id.localeCompare(b.id))[0];
+
 const PRESETS = {
-  deals: {
-    route: { name: 'list' },
-    patch: {},
-    phone: false
-  },
-  detail: {
-    // bf001 is the checked AirPods Pro 3 listing; ids come straight from the research sheet.
-    route: { name: 'detail', slug: 'bf001' },
-    patch: {},
-    phone: false
-  },
-  filters: {
-    route: { name: 'list' },
-    patch: { q: '', category: 'Home', store: 'Walmart', discount: '40', sort: 'discount-desc' },
-    phone: false
-  },
-  phone: {
-    route: { name: 'list' },
-    patch: {},
-    phone: true
-  }
+  cover: { route: { name: 'list' }, patch: {} },
+  detail: { route: { name: 'detail', slug: strongestEvidence.id }, patch: {} },
+  audit: { route: { name: 'audit' }, patch: {} },
+  phone: { route: { name: 'list' }, patch: {} }
 };
 
-// DETERMINISM: the seed chooses an accent and grid offset only; no clock or random calls.
+// The seed selects an accent only; no clock or random input touches a preset.
 export function getShot(name, seed) {
   const key = Object.prototype.hasOwnProperty.call(PRESETS, name) ? name : null;
   if (!key) return null;
@@ -40,7 +27,6 @@ export function getShot(name, seed) {
     name: key,
     seed: number,
     accent: ACCENTS[number % ACCENTS.length],
-    phone: preset.phone,
     route: { ...preset.route },
     state: { ...defaultState(), ...preset.patch }
   };

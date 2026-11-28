@@ -1,7 +1,7 @@
-// STATE: one plain object drives the controls; the search text stays out of the URL hash.
-// Invariants: sorting never mutates the pool and counts come from live filtering.
+// One plain state object drives the controls; sorting never mutates the pool.
 export const SORTS = [
   { value: 'discount-desc', label: 'Biggest discount first' },
+  { value: 'newlows', label: 'New lows first' },
   { value: 'price-asc', label: 'Lowest price first' },
   { value: 'price-desc', label: 'Highest price first' },
   { value: 'save-desc', label: 'Most dollars saved' },
@@ -15,9 +15,10 @@ export const DISCOUNTS = [
   { value: '50', label: '50% off or more' }
 ];
 
-// MATCH: only deals passing every active filter together remain in the visible set.
+export const FLAGS = ['All', 'NEW LOW', 'REAL DEAL', 'INFLATED REF'];
+
 export function defaultState() {
-  return { q: '', category: 'All', store: 'All', discount: 'any', sort: 'discount-desc' };
+  return { q: '', category: 'All', store: 'All', discount: 'any', flag: 'All', sort: 'discount-desc' };
 }
 
 export function normalizeState(input) {
@@ -28,6 +29,7 @@ export function normalizeState(input) {
     category: typeof input.category === 'string' ? input.category : base.category,
     store: typeof input.store === 'string' ? input.store : base.store,
     discount: DISCOUNTS.some((d) => d.value === input.discount) ? input.discount : base.discount,
+    flag: FLAGS.includes(input.flag) ? input.flag : base.flag,
     sort: SORTS.some((s) => s.value === input.sort) ? input.sort : base.sort
   };
 }
@@ -40,6 +42,7 @@ function matchesQuery(deal, q) {
   return haystack.includes(needle);
 }
 
+// Filters intersect; the flag filter reads the computed flag list.
 export function applyFilters(deals, state) {
   const s = normalizeState(state);
   const floor = s.discount === 'any' ? 0 : Number(s.discount);
@@ -47,6 +50,7 @@ export function applyFilters(deals, state) {
     matchesQuery(deal, s.q) &&
     (s.category === 'All' || deal.category === s.category) &&
     (s.store === 'All' || deal.store === s.store) &&
+    (s.flag === 'All' || deal.flags.includes(s.flag)) &&
     deal.pct >= floor
   ));
 }
@@ -54,6 +58,9 @@ export function applyFilters(deals, state) {
 export function sortDeals(deals, sort) {
   const list = deals.slice();
   switch (sort) {
+    case 'newlows': return list.sort((a, b) =>
+      Number(b.flags.includes('NEW LOW')) - Number(a.flags.includes('NEW LOW')) ||
+      b.pct - a.pct || b.saved - a.saved || a.id.localeCompare(b.id));
     case 'price-asc': return list.sort((a, b) => a.price - b.price || b.pct - a.pct);
     case 'price-desc': return list.sort((a, b) => b.price - a.price || b.pct - a.pct);
     case 'save-desc': return list.sort((a, b) => b.saved - a.saved || a.price - b.price);
@@ -62,7 +69,6 @@ export function sortDeals(deals, sort) {
   }
 }
 
-// The active count feeds the pill summary and the visible "N active" label.
 export function activeFilterCount(state) {
   const s = normalizeState(state);
   let n = 0;
@@ -70,10 +76,10 @@ export function activeFilterCount(state) {
   if (s.category !== 'All') n++;
   if (s.store !== 'All') n++;
   if (s.discount !== 'any') n++;
+  if (s.flag !== 'All') n++;
   return n;
 }
 
-// SUMMARY: pill data and result copy are derived from the same normalized state.
 export function filterPills(state) {
   const s = normalizeState(state);
   const pills = [];
@@ -84,6 +90,7 @@ export function filterPills(state) {
     const found = DISCOUNTS.find((d) => d.value === s.discount);
     pills.push({ kind: 'discount', value: 'any', label: 'Discount: ' + (found ? found.label : s.discount) });
   }
+  if (s.flag !== 'All') pills.push({ kind: 'flag', value: 'All', label: 'Flag: ' + s.flag });
   return pills;
 }
 
